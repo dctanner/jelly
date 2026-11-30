@@ -3483,6 +3483,10 @@ test("inbox sorts by latest assistant response and updates live without changing
   const newer = app.service.emit(recent.id, null, "message", { role: "assistant", text: "Recent answer." });
   app.store.db.query("UPDATE timeline SET createdAt=? WHERE id=?").run(new Date(Date.now() - 60000).toISOString(), older.id);
   app.store.db.query("UPDATE timeline SET createdAt=? WHERE id=?").run(new Date(Date.now() - 30000).toISOString(), newer.id);
+  // Agents without replies sort by creation time: a new agent appears first,
+  // an older one sits below agents that have replied since.
+  app.store.db.query("UPDATE agents SET createdAt=? WHERE id=?").run(new Date(Date.now() - 120000).toISOString(), original.id);
+  app.store.db.query("UPDATE agents SET createdAt=? WHERE id=?").run(new Date(Date.now() - 90000).toISOString(), empty.id);
   render(<App />);
   await screen.findByTitle("Recent responder · idle");
   const order = () => [...document.querySelectorAll(".sidebar nav .agent-row strong")].map(row => row.textContent);
@@ -3509,7 +3513,7 @@ test("response ordering uses timestamps before IDs, breaks ties, and leaves the 
   const { sortAgentsByResponse } = await import("../src/client/agent-order");
   const app = await setup();
   const original = app.store.agents()[0]!;
-  const agents = Object.freeze(["empty-1", "older", "tie-1", "tie-2", "empty-2"].map(id => ({ ...original, id })));
+  const agents = Object.freeze(["empty-1", "older", "tie-1", "tie-2", "empty-2"].map(id => ({ ...original, id, createdAt: "invalid" })));
   const previews = {
     older: { text: "Older timestamp, larger ID", createdAt: "2026-01-01T00:00:00Z" },
     "tie-1": { text: "Same millisecond", createdAt: "2026-01-02T00:00:00Z" },
@@ -3520,6 +3524,19 @@ test("response ordering uses timestamps before IDs, breaks ties, and leaves the 
   expect(agents.map(agent => agent.id)).toEqual(["empty-1", "older", "tie-1", "tie-2", "empty-2"]);
   expect(sortAgentsByResponse(agents, undefined, {}).map(agent => agent.id)).toEqual(agents.map(agent => agent.id));
   expect(sortAgentsByResponse(agents, { older: { text: "Invalid date", createdAt: "invalid" } }, {}).map(agent => agent.id)).toEqual(agents.map(agent => agent.id));
+});
+
+test("agents without replies sort by creation time so new agents appear first", async () => {
+  const { sortAgentsByResponse } = await import("../src/client/agent-order");
+  const app = await setup();
+  const original = app.store.agents()[0]!;
+  const agents = [
+    { ...original, id: "old-replied", createdAt: "2026-01-01T00:00:00Z" },
+    { ...original, id: "old-empty", createdAt: "2026-01-01T00:00:00Z" },
+    { ...original, id: "new-empty", createdAt: "2026-03-01T00:00:00Z" },
+  ];
+  const previews = { "old-replied": { text: "Hi", createdAt: "2026-02-01T00:00:00Z" } };
+  expect(sortAgentsByResponse(agents, previews, { "old-replied": 5 }).map(agent => agent.id)).toEqual(["new-empty", "old-replied", "old-empty"]);
 });
 
 test("sidebar archive targets an unselected agent without opening it or losing the current draft", async () => {
@@ -3664,6 +3681,8 @@ test("projects replace grouped agents at the inbox root and aggregate live atten
   app.service.archiveAgent(archived.id, true);
   app.store.setStatus(archived.id, "error");
   app.store.setStatus(member.id, "waiting");
+  app.store.db.query("UPDATE agents SET createdAt=? WHERE id=?").run(new Date(Date.now() - 120000).toISOString(), original.id);
+  app.store.db.query("UPDATE agents SET createdAt=? WHERE id=?").run(new Date(Date.now() - 90000).toISOString(), member.id);
   render(<App />);
   await waitForConnectedAgent();
   const root = screen.getByRole("navigation", { name: "Projects and agents" });

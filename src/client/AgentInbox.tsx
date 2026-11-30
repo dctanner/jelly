@@ -3,13 +3,12 @@ import { Archive, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { Avatar } from "./Avatar";
 import { AgentListMenu } from "./AgentListMenu";
 import { Modal } from "./Modal";
-import { sortAgentsByResponse } from "./agent-order";
+import { agentActivityTime, sortAgentsByResponse } from "./agent-order";
 import { ProjectTodos } from "./HumanTodos";
 import type { AgentRecord, ProjectRecord, Snapshot } from "../shared/types";
 
 const attention = (agent: AgentRecord) =>
   ["waiting", "error", "interrupted"].includes(agent.status);
-const time = (value?: string) => Date.parse(value ?? "") || 0;
 type Entry =
   { agent: AgentRecord } | { project: ProjectRecord; members: AgentRecord[] };
 
@@ -133,9 +132,10 @@ export function AgentInbox({
     rows.sort((a, b) => {
       const left = latest(a),
         right = latest(b);
+      const l = agentActivityTime(left, data?.agentPreviews),
+        r = agentActivityTime(right, data?.agentPreviews);
       return (
-        time(right && data?.agentPreviews?.[right.id]?.createdAt) -
-          time(left && data?.agentPreviews?.[left.id]?.createdAt) ||
+        (l === r ? 0 : l < r ? 1 : -1) ||
         (right ? (data?.latestAssistantMessages[right.id] ?? 0) : 0) -
           (left ? (data?.latestAssistantMessages[left.id] ?? 0) : 0)
       );
