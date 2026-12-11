@@ -413,7 +413,7 @@ test("real pi-subagents inherit provider, effort and speed, preserve overrides/r
   const s = await h.create(
     agent,
     [],
-    h.config("api", { model: "gpt-6.1-sol-ultrafast", effort: "high" }),
+    h.config("api", { model: "gpt-6.2-astra-ultrafast", effort: "high" }),
     instance,
     [],
     (type, data) => {
@@ -435,7 +435,7 @@ test("real pi-subagents inherit provider, effort and speed, preserve overrides/r
     );
     expect(JSON.stringify(result)).toContain("Child completed");
     expect(requests).toHaveLength(1);
-    expect(requests[0].model).toBe("gpt-6.1-sol");
+    expect(requests[0].model).toBe("gpt-6.2-astra");
     expect(requests[0].reasoning.effort).toBe("high");
     expect(requests[0].service_tier).toBe("ultrafast");
     // Both execution routes use the same tier; explicit false/true override it.
@@ -517,9 +517,9 @@ test("real pi-subagents inherit provider, effort and speed, preserve overrides/r
           .slice(before)
           .map((r) => `${r.model}:${r.reasoning.effort}`)
           .sort(),
-      ).toEqual(["gpt-6-sol:low", "gpt-6.1-sol:high"].sort());
+      ).toEqual(["gpt-6-sol:low", "gpt-6.2-astra:high"].sort());
       expect(requests.slice(before).map(r => `${r.model}:${r.service_tier}`).sort())
-        .toEqual(["gpt-6-sol:priority", "gpt-6.1-sol:ultrafast"].sort());
+        .toEqual(["gpt-6-sol:priority", "gpt-6.2-astra:ultrafast"].sort());
     } finally {
       await h.dispose(low);
     }
@@ -621,7 +621,7 @@ test("real pi-subagents inherit provider, effort and speed, preserve overrides/r
     expect((resumed as { isError?: boolean }).isError).not.toBe(true);
     await h.settle(s);
     expect(requests.length).toBeGreaterThan(beforeResume);
-    expect(requests.at(-1).model).toBe("gpt-6.1-sol");
+    expect(requests.at(-1).model).toBe("gpt-6.2-astra");
     expect(requests.at(-1).reasoning.effort).toBe("high");
     expect(requests.at(-1).service_tier).toBe("ultrafast");
     expect(completions.at(-1)?.success).toBe(true);

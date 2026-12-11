@@ -3,6 +3,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { buildInProcessChildLaunch } from "../node_modules/pi-subagents/src/runs/shared/child-launch.js";
 import { prepareWorkflowLaunchParams } from "../node_modules/pi-subagents/src/runs/foreground/subagent-executor.js";
 import { createSubagentParamsSchema } from "../node_modules/pi-subagents/src/extension/schemas.js";
+import { MODEL_OPTIONS, modelServiceTier, upstreamModel } from "../src/shared/models";
 
 const base = {
   sessionEnabled: false,
@@ -19,8 +20,11 @@ const base = {
 test("native child speed hooks cover both providers, hosts and supported Jelly models", async () => {
   for (const host of ["parent", "runner"] as const) {
     for (const provider of ["openai", "openai-codex"]) {
-      for (const id of ["gpt-6-astra", "gpt-6.1-sol"]) {
-        for (const fast of [undefined, false, true, "ultrafast"] as const) {
+      for (const { id: selection } of MODEL_OPTIONS) {
+        const tier = modelServiceTier(selection);
+        if (!tier) continue;
+        const id = upstreamModel(selection);
+        for (const fast of [undefined, false, tier === "ultrafast" ? tier : true] as const) {
           const launch = buildInProcessChildLaunch({ ...base, host, fast, model: `${provider}/${id}:high` });
           expect(launch.config.fast).toBe(fast ?? false);
           const hook = launch.session.hooks.find(h => h.name === "pi-subagents:fast-mode");

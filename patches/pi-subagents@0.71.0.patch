@@ -800,12 +800,12 @@ index 5eb9e597daf91093b000447044fcdd5438323a02..235c976521c7e5214257f78c5bf3d923
      }
 -    const unsupported = candidates.filter((model) => !FAST_MODE_ALLOWED_MODELS.has(model));
 +    const supported = (model) => input.fast === "ultrafast"
-+        ? /^(openai|openai-codex)\/(gpt-6-astra|gpt-6\.1-sol)$/.test(model)
-+        : FAST_MODE_ALLOWED_MODELS.has(model) || /^(openai|openai-codex)\/gpt-6(?:\.1)?-(astra|sol)$/.test(model);
++        ? /^(openai|openai-codex)\/(?:gpt-6-astra|gpt-6\.1-sol|gpt-6\.2-(?:astra|sol))$/.test(model)
++        : FAST_MODE_ALLOWED_MODELS.has(model) || /^(openai|openai-codex)\/gpt-6(?:\.[12])?-(astra|sol)$/.test(model);
 +    const unsupported = candidates.filter((model) => !supported(model));
      if (unsupported.length > 0) {
 -        throw new Error(`fast mode supports only ${[...FAST_MODE_ALLOWED_MODELS].join(", ")}; unsupported model${unsupported.length === 1 ? "" : "s"}: ${unsupported.join(", ")}.`);
-+        throw new Error(`Unsupported model for ${input.fast === "ultrafast" ? "Ultrafast (requires native OpenAI Astra or Sol 6.1)" : "priority fast mode"}: ${unsupported.join(", ")}. Set fast:false to opt out.`);
++        throw new Error(`Unsupported model for ${input.fast === "ultrafast" ? "Ultrafast (requires native OpenAI GPT-6 Astra, GPT-6.1 Sol, or GPT-6.2 Astra/Sol)" : "priority fast mode"}: ${unsupported.join(", ")}. Set fast:false to opt out.`);
      }
      return [FAST_MODE_EXTENSION_PATH];
  }

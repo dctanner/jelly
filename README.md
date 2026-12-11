@@ -88,14 +88,13 @@ Select a **Fast** variant of any model in Settings → Model or the composer's m
 menu to request priority processing with `service_tier: "priority"`. Availability
 depends on your account; higher API pricing applies.
 
-Select **GPT-6 Astra Ultrafast** in the same menus
+Select an **Ultrafast** variant (such as **GPT-6.2 Astra Ultrafast**) in the same menus
 for eligible ChatGPT subscriptions (Pro 500 or Enterprise) or OpenAI API access.
-This requests Astra with `service_tier: "ultrafast"`; standard Astra remains the
-default. [Ultrafast has higher API pricing and separate limits](https://developers.openai.com/api/docs/guides/ultrafast-mode).
+This requests `service_tier: "ultrafast"`. [Ultrafast has higher API pricing and separate limits](https://developers.openai.com/api/docs/guides/ultrafast-mode).
 Account-access errors are surfaced rather than silently falling back to standard.
 Both speed selections cover chat turns, tool continuations, naming, and compaction;
-Pi subagents still use their own service-tier settings (they inherit the upstream
-model and effort, not Jelly's Fast or Ultrafast selection).
+new native Pi subagents inherit the parent's speed tier by default. Use
+`fast: false` to opt out or `fast: true` to request regular Fast (priority).
 
 Optional environment settings are documented in [`.env.example`](.env.example). Put local values in `.env.local`, which is ignored by Git. Configure web search and page reading in **Settings → Firecrawl**. Keys are saved privately on the Jelly computer and take effect on the next web request without a restart; existing environment keys can be imported there. See [Firecrawl web tools](docs/WEB_RESEARCH.md).
 
