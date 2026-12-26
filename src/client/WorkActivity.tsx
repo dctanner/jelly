@@ -30,6 +30,7 @@ const toolLabels: Record<string, string> = {
   request_browser_login: "Browser sign-in",
   request_browser_recovery: "Browser recovery",
   peekaboo: "Mac control",
+  cua_driver: "Cua Driver",
 };
 
 function ToolStep({

@@ -191,7 +191,7 @@ export function Settings({
       }
     >
       {page === "Connected Chrome" && <ChromeConnection data={{ ...data, selectedAgentId: null }} refresh={refresh} />}
-      {page === "Native Mac desktop" && <DesktopConnection />}
+      {page === "Agent desktop control" && <DesktopConnection />}
       {page === "Browser notifications" && <BrowserNotifications instance={data.instance.id} />}
       {page === "Firecrawl" && <FirecrawlConnection onDirty={setDetailDirty} onBusy={setBusy} />}
       {page === "Settings" && (
@@ -200,6 +200,7 @@ export function Settings({
             <h3>Computer and browser</h3>
             <div className="settings-group">
               <SettingsRow label="Computer control" onClick={() => setPage("Computer control")} />
+              <SettingsRow label="Agent desktop control" onClick={() => setPage("Agent desktop control")} />
               <SettingsRow label="Connected Chrome" onClick={() => setPage("Connected Chrome")} />
             </div>
           </section>
@@ -267,7 +268,6 @@ export function Settings({
                 label="MCP connections"
                 onClick={() => setPage("MCP connections")}
               />
-              <SettingsRow label="Native Mac desktop" onClick={() => setPage("Native Mac desktop")} />
               <SettingsRow label="Firecrawl" value="Web search & page reading" onClick={() => setPage("Firecrawl")} />
             </div>
           </section>

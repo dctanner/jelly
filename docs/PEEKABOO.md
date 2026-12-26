@@ -11,8 +11,8 @@ Agents can control the Mac that Jelly runs on using
    brew install openclaw/tap/peekaboo
    ```
 
-2. In Jelly, open **Settings → Tools → Native Mac desktop** and turn on
-   **Let agents control this Mac**.
+2. In Jelly, open **Settings → Agent desktop control**, select **Peekaboo**
+   instead of [Cua Driver](CUA-DRIVER.md), and turn on **Let agents control this computer**.
 3. If Accessibility or Screen Recording shows as missing, click
    **Grant permissions…** and allow them in macOS System Settings.
 

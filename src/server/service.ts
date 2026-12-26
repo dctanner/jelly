@@ -100,7 +100,7 @@ export class JellyService {
     this.chrome = new ChromeSessions(harness.dataDir, store.instance().id, id => {
       this.emit(id, null, "chrome_changed", {});
     });
-    this.chromeShare = new ChromeShare(this.chrome, harness.dataDir, async () => {}, () => this.emit(null, null, "chrome_changed", {}));
+    this.chromeShare = new ChromeShare(this.chrome, harness.dataDir, () => this.desktop.drain(), () => this.emit(null, null, "chrome_changed", {}));
     this.chromeShare.onDone = async handoffs => {
       for (const { agent, id } of handoffs) {
         if (this.chrome.state(agent).task?.handoff !== id) continue;
@@ -109,8 +109,9 @@ export class JellyService {
       }
     };
     this.browsers = new BrowserSessions(this.chrome);
-    this.desktop = new Desktop(harness.dataDir, options.desktopOptions, () =>
-      this.emit(null, null, "desktop_changed", {}));
+    this.desktop = new Desktop(harness.dataDir, options.desktopOptions,
+      () => this.emit(null, null, "desktop_changed", {}),
+      () => this.chromeShare.state().status !== "idle" || this.chrome.pendingHandoffs().length > 0);
     this.interventions = new Interventions(
       store,
       (agentId, runId, type, data) => {
@@ -798,7 +799,7 @@ export class JellyService {
               run.id,
               effectiveCwd(agent),
             ),
-            ...this.desktop.tools(),
+            ...this.desktop.tools(run.id),
             ...appsTools(this.apps, agent),
             ...schedulingTools,
             ...humanTodoTools(this.humanTodos, agent.id, run.id, () => !this.closing && !state.cancelled && this.store.run(run.id)?.status === "running"),
@@ -1039,6 +1040,7 @@ export class JellyService {
                 ? error.message
                 : "Could not stop subagent work";
           }
+        await this.desktop.settle(run.id);
         try { await this.chrome.settle(agentId, run.id); }
         catch { failure ??= "Chrome cleanup could not be confirmed."; }
         const status: RunRecord["status"] = state.cancelled

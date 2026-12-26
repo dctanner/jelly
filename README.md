@@ -165,12 +165,12 @@ Development serves only frontend source and assets; instance data, server source
 
 ChatGPT sign-in uses a one-time device code. Open the approval link shown in Settings, enter the code, and Jelly connects automatically. This works over Tailscale without a localhost redirect. If needed, enable device-code login in your ChatGPT security settings or ask your workspace admin.
 
-### Mac control (Peekaboo)
+### Agent desktop control
 
-Install [Peekaboo](https://github.com/openclaw/Peekaboo) with
-`brew install openclaw/tap/peekaboo`, then turn on **Settings → Tools → Native
-Mac desktop**. Agents get full control of the Mac through a `peekaboo` tool.
-See [docs/PEEKABOO.md](docs/PEEKABOO.md).
+In **Settings → Agent desktop control**, choose [Cua Driver](docs/CUA-DRIVER.md)
+(Linux or macOS) or [Peekaboo](docs/PEEKABOO.md) (macOS). Access is off by
+default. Enabling a provider lets all agents operate real apps on the Jelly host.
+This is separate from Connected Chrome and the human **Computer control** viewer.
 
 ### Connected Chrome private sign-in
 

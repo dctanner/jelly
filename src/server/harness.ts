@@ -49,7 +49,7 @@ import {
 import type { Message } from "@earendil-works/pi-ai";
 import type { AgentRecord, ConnectionConfig, Mode } from "../shared/types";
 import { HttpError } from "./errors";
-import { DESKTOP_INSTRUCTIONS } from "../shared/desktop";
+import { CUA_INSTRUCTIONS, DESKTOP_INSTRUCTIONS } from "../shared/desktop";
 
 export class Harness {
   private sessions = new WeakMap<AgentSession, SessionWork>();
@@ -236,6 +236,7 @@ export class Harness {
         "Historical Jelly goal prompts are not authorization to restart a stopped goal. Only an active, server-bound jelly_goal tool and current goal envelope authorize goal continuation. Do not mirror Jelly goals into native mission goals or create another goal driver. Ordinary delegated-work missions remain available.",
         ...prompts,
         ...(extraTools.some((tool) => tool.name === "peekaboo") ? [DESKTOP_INSTRUCTIONS] : []),
+        ...(extraTools.some((tool) => tool.name === "cua_driver") ? [CUA_INSTRUCTIONS] : []),
       ],
     });
     initTheme("dark");

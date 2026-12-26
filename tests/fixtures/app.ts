@@ -25,6 +25,7 @@ export async function startApp(options: AppOptions & FixtureOptions) {
     ...options,
     desktopOptions: {
       cliPath: null,
+      cuaPath: null,
       ...options.desktopOptions,
     },
   });
