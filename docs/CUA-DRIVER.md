@@ -1,59 +1,71 @@
-# Cua Driver in Jelly
+# Computer control in Jelly
 
-Cua Driver lets agents read and operate native apps on the **Jelly host**.
-It does not control the phone or laptop you open Jelly from. Connected Chrome
-remains the browser tool; **Computer control** is still the human viewer.
+**Settings → Computer control** enables `cua_driver` for all agents on new runs.
+It is off by default. Enabling Cua does not replace shell, file, CAD or attachment
+tools. Connected Chrome is still the browser tool. **Chrome viewer** is a separate
+human-only feature, not a prerequisite for Cua.
 
-## Set up
+## Linux
 
-1. On macOS or Linux, follow the [Cua Driver quickstart](https://cua.ai/docs/cua-driver/quickstart).
-   Jelly uses the CLI directly. No MCP registration or skill installation is
-   needed. To install only the driver without connecting other agents:
+Jelly uses its own persistent X11 desktop, not the screen of the person signed in.
+It runs Xvfb at 1920 × 1080 with Openbox, a separate D-Bus session and AT-SPI.
+It does not depend on GNOME, Wayland, a shell extension or a graphical login.
+The X server requires a private authorization cookie and does not listen on TCP.
+This is a separate display, **not a sandbox**: applications run as the Jelly user.
+
+1. Use Linux with systemd user services (249 or newer). Install the dependencies.
+   On Ubuntu, for example:
+
+   ```sh
+   sudo apt install xvfb openbox xauth x11-utils x11-xserver-utils dbus at-spi2-core libxi6 util-linux
+   ```
+
+2. Install [Cua Driver](https://cua.ai/docs/cua-driver/quickstart) as that user.
+   Jelly uses its CLI; it does not need MCP registration or a global daemon.
 
    ```sh
    curl -fsSL https://cua.ai/driver/install.sh | bash -s -- --no-connect --no-test
    ```
 
-2. As the same user that runs Jelly, run `~/.local/bin/cua-driver serve` in
-   the graphical session. Keep it running or configure [login autostart](https://cua.ai/docs/cua-driver/guides/operate).
-   Jelly also checks `/opt/homebrew/bin`, `/usr/local/bin` and `/usr/bin`.
-3. In another terminal, run `~/.local/bin/cua-driver doctor`. Check warnings
-   even if it exits successfully. On Mac, grant Accessibility and Screen
-   Recording. Linux needs AT-SPI and X11 or XWayland. On Wayland the default
-   backend sees only X11 clients. **Do not enable WinRects on GNOME 50**:
-   the helper bundled with 0.86.0 warns of session crashes.
-4. In **Settings → Agent desktop control**, select **Cua Driver**, turn on
-   **Let agents control this computer**, and choose **Test connection**.
-   This checks the same viewer and sign-in restrictions as the agent tool, then
-   asks the daemon for `check_permissions`. It does not prove every app accepts input.
+3. Turn on **Computer control** and click **Test connection**. On first use Jelly
+   installs its user services from `scripts/cua/` and starts them. For unattended
+   boot, enable lingering for the Jelly user (`loginctl enable-linger "$USER"`).
+   To refresh the installed scripts after an upgrade, run `bun run cua:setup` and
+   restart `jelly-cua-desktop.service` when applications are idle.
 
-## Verify with an app
+Use `launch_app` to open an application. From a shell, launch GUI programs with
+`~/.local/bin/jelly-desktop APP` to use the same display and accessibility bus.
+For a simple test, ask an agent to launch GNOME Calculator, click **6 × 7 =** and
+read **42** from a new window snapshot. A `cua_driver` call takes `tool` and `args`;
+`describe: true` shows the schema without acting. Jelly owns the session label.
 
-Open Calculator. On Linux with XWayland, close any existing Calculator first
-and start `GDK_BACKEND=x11 gnome-calculator`. In a new Jelly run ask:
+## Recovery and operation
 
-> Use cua_driver to click 6 × 7 = in Calculator. Read the displayed result
-> from a fresh window snapshot.
+The user services `jelly-cua-desktop.service` and `jelly-cua-driver.service` restart
+after failures. Before sending a command Jelly checks the dedicated daemon and
+starts it if needed. It never replays input or falls back to the logged-in display.
+A restarted application may lose unsaved work. Re-read the window before acting.
 
-Expect 42. `cua_driver` accepts a native `tool`, an `args` object, and optional
-`describe: true` to inspect that tool's schema without acting. Jelly supplies
-the driver session. Re-read the window after changes; snapshot tokens expire.
+```sh
+systemctl --user status jelly-cua-desktop jelly-cua-driver
+~/.local/bin/jelly-desktop ~/.local/bin/cua-driver doctor
+```
 
-## Access and cleanup
+Disabling the switch revokes new tool calls; it cannot undo dispatched actions.
+To shut down the dedicated desktop as well, disable the switch first, then run
+`systemctl --user disable --now jelly-cua-desktop.service`. This closes its apps.
 
-The switch affects **all agents**. Screenshots and visible text can enter
-model context and history. Native input can affect focus or other windows.
-Jelly pauses native tool admission during human viewer use and pending sign-ins,
-but this is not a security boundary for agents with shell access.
+## macOS
 
-An interrupted viewer normally blocks native control until cleanup finishes.
-On Linux, Jelly can still use the host desktop if it verifies an orphan belongs
-only to an owned virtual X11 display from a previous boot, the original
-processes and socket are gone, no viewer runtime remains, and there is no
-uncertain authentication outcome. This does not clear the viewer lock. Never
-delete the viewer’s cleanup records to restore access.
+Cua uses the local Mac desktop. Follow the [driver setup guide](https://cua.ai/docs/cua-driver/quickstart),
+grant Accessibility and Screen Recording, and configure [daemon startup](https://cua.ai/docs/cua-driver/guides/operate).
+Then enable **Settings → Computer control**. No Linux services are installed.
 
-Switching providers in Settings turns access off. Disabling access blocks new
-tool calls; it cannot undo dispatched actions or stop an independently running
-daemon. To stop the daemon, use `cua-driver stop` or stop its login service.
-Jelly never switches providers or retries an action automatically.
+## Privacy
+
+Screenshots and visible text can enter model context and history. Active viewer
+reservations and private sign-ins block native agent actions. Jelly retries safe
+teardown of interrupted viewers in the background. It never acknowledges an
+unfinished sign-in, reopens a viewer or deletes uncertain cleanup evidence to
+restore access. A verified dead virtual display from a prior boot does not reserve
+the new desktop. These controls do not restrict agents with independent shell access.

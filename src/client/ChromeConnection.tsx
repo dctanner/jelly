@@ -160,7 +160,7 @@ export function ChromeConnection({
         Personal tabs are not shared. Agents recover expired sessions using
         browser_reconnect. Security-pause recovery requests require your explicit
         confirmation in Jelly; agents cannot approve their own recovery.
-        Close an idle session in Computer control → Advanced to change its profile
+        Close an idle session in Chrome viewer → Advanced to change its profile
         or perform operator repair.
       </p>
       <button
@@ -170,7 +170,7 @@ export function ChromeConnection({
       >
         Save Chrome profile
       </button>
-      <button disabled={busy} onClick={() => setShareOpen(true)}>Computer control</button>
+      <button disabled={busy} onClick={() => setShareOpen(true)}>Chrome viewer</button>
       {shareOpen && <ComputerControlPanel agentId={agentId || undefined} onClose={() => setShareOpen(false)} onChange={() => { if (scopeRef.current) void load(scopeRef.current); void refresh(); }} />}
       {status.task && <details>
         <summary>Advanced session settings</summary>

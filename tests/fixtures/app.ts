@@ -24,7 +24,6 @@ export async function startApp(options: AppOptions & FixtureOptions) {
     claudeStatusCheck: unavailableClaudeStatus,
     ...options,
     desktopOptions: {
-      cliPath: null,
       cuaPath: null,
       ...options.desktopOptions,
     },

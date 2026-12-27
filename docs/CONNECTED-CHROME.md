@@ -4,7 +4,7 @@
 connected profile and site access **globally for every persistent Jelly agent**.
 Agents use separate task groups and exclusive tab capabilities but share that
 profile's cookies and signed-in accounts. Managed Chromium controllers, private
-managed profiles and SOCKS egress have been removed. Computer control is the human’s remote full-desktop viewer, not a browser backend. Existing
+managed profiles and SOCKS egress have been removed. Chrome viewer is the human’s remote full-desktop viewer, not a browser backend. Existing
 Connected Chrome sessions remain pinned until explicitly closed; legacy managed
 profile directories are left untouched and are no longer used.
 
@@ -97,7 +97,7 @@ after review; tests never modify the normal profile or live Jelly settings.
    protections do not prevent all cross-site side effects. A disconnected selected
    profile never falls back to another profile or managed browser. Already
    allocated sessions keep their profile; stop the agent and use **agent menu →
-   Computer control → Advanced → Close session** to change it.
+   Chrome viewer → Advanced → Close session** to change it.
 
 No Chrome restart, remote-debugging port, profile copy or cookie migration is
 needed. Browser-on-laptop/Jelly-on-server needs a separate authenticated remote
@@ -158,7 +158,7 @@ pages changed by the human. Connection loss, explicit Disconnect, revoked tabs,
 control-endpoint denial, stale references and secret-field protections remain enforced.
 
 `request_browser_login` opens a scoped tab and waits for its explicit request.
-Its card offers Computer control and **Done** / **Cancel**, without credentials
+Its card offers Chrome viewer and **Done** / **Cancel**, without credentials
 in chat or a claimed debugger-detached privacy lock. Done resolves that exact
 request and tells the requesting agent the human has finished. It works without
 an active run or Chrome connection. Stale cards cannot complete a newer request;
@@ -172,8 +172,8 @@ cleanup failures remain security faults, not human-use status; reconnect/close
 the affected session rather than blindly reenabling invalid tabs. Personal tabs
 are never automatically closed. Advanced Close session is available when idle.
 
-Native Mac desktop private handoffs remain a separate exclusive security system;
-Computer control does not make native desktop automation permissive.
+Native desktop private handoffs remain a separate exclusive security system;
+Chrome viewer does not make native desktop automation permissive.
 
 Disconnect, worker termination, browser/server restart and tab replacement revoke
 capabilities; there is no mutation replay or automatic authority reconstruction
@@ -313,10 +313,10 @@ detach rejection is not treated as success; another attached debugger may cause
 conservative refusal. Legacy installations lacking this metadata quarantine their
 old per-tab rule targets until cleanup rather than assuming they are safe.
 
-## Computer control (Linux local X11)
+## Chrome viewer (Linux local X11)
 
-**Settings → Computer control**, the individual **agent menu → Computer control**,
-and Connected Chrome settings open the same `ComputerControlPanel`, with one
+**Settings → Connected Chrome → Chrome viewer** and **agent menu → Chrome viewer**
+open the same `ComputerControlPanel`, with one
 global viewer state and owner. Agent context only selects its pinned computer;
 it does not create a per-agent computer session. Global settings work without a
 selected agent. With no configured/pinned profile, an installed owned desktop
@@ -410,19 +410,19 @@ short-lived generation-bound tickets. CSRF and same-origin checks remain. Other
 control sessions cannot view, reconnect, take over, or end its viewer. The native
 host attests the exact local X11 display and private authorization. Wayland,
 remote displays, macOS and Windows are not supported by this viewer; no fallback
-or public listener is opened. Native RFB is Unix-socket only. The separate native
-Mac desktop automation controls are not a Computer control destination.
+or public listener is opened. Native RFB is Unix-socket only. The separate
+[Cua desktop](CUA-DRIVER.md) is not a viewer destination.
 
 Closing an owned viewer stops input and sends Done. Cleanup failure does not trap
-the panel or block agents: the durable native cleanup obligation is retained and
-shown as **Retry cleanup** next time. Disconnect/owner expiry revoke old tickets
+the panel or block browser agents: Jelly keeps the durable obligation and retries
+safe teardown with backoff. Disconnect/owner expiry revoke old tickets
 and input; reconnect requires verified teardown. Cleanup verifies process exit,
 private runtime/guard locks, original display authorization and held key/button
 release. It may release physical keys/buttons on that display too. A restarted
 share is orphaned and permits cleanup without viewing, never ownership transfer.
 Uncertain native authentication or input cleanup still requires operator repair;
 never delete the latch/runtime to bypass it. These obligations gate **viewer
-reuse**, not browser automation. Native Mac private-work exclusion stays intact.
+reuse**, not browser automation. Native private-work exclusion stays intact.
 
 ### Shared-memory lifetime and explicit repair
 
@@ -556,12 +556,12 @@ Chrome session or the OS compositor.
 
 ### Pre-pair computer access and cleanup
 
-Open **Settings → Computer control**. With no configured/pinned profile, the
+Open **Settings → Connected Chrome → Chrome viewer**. With no configured/pinned profile, the
 installed owned desktop offers **Take control** even with zero paired profiles.
 Opening/polling never starts capture. The viewer uses the same cookie, CSRF,
 origin, owner/generation, Unix-only transport and input cleanup protections as
 an already paired computer. Browser work is not frozen and profiles are not
-withheld from publication. Native Mac desktop exclusion is separate.
+withheld from publication. Native desktop exclusion is separate.
 
 When configured and locked, a small native GTK password entry appears **inside
 that owned private X11 desktop only**, never in a transcript/web form. The human
@@ -828,7 +828,7 @@ Do not restart Jelly inline from an agent run. Tests do not perform activation.
 Closing Chrome can stop its owned X11 service/display. It is not automatically
 restarted. If capture and input cleanup already completed (`runtime: null`,
 `inputCleanupRequired: false`) and authentication has a known completed outcome
-(`authUncertain: false`), **Retry cleanup** can retire the
+(`authUncertain: false`), automatic cleanup can retire the
 remaining latch even after that original Chrome/display has gone. This also
 works for a restored clean orphan. Ordinary Done and Reconnect still
 require the original live desktop; this exception grants no viewing authority.

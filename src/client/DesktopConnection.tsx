@@ -1,14 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, X } from "lucide-react";
+import { Check } from "lucide-react";
 import { api, control } from "./api";
-import {
-  CUA_URL,
-  PEEKABOO_INSTALL,
-  PEEKABOO_URL,
-  type DesktopStatus,
-} from "../shared/desktop";
-
-const providers = { cua: "Cua Driver", peekaboo: "Peekaboo" };
+import { CUA_URL, type DesktopStatus } from "../shared/desktop";
 
 export function DesktopConnection() {
   const [status, setStatus] = useState<DesktopStatus | null>(null);
@@ -18,34 +11,41 @@ export function DesktopConnection() {
   const revision = useRef(0);
   useEffect(() => {
     if (busy) return;
-    const id = ++revision.current;
     async function load() {
+      const id = ++revision.current;
       try {
         const next = await api<DesktopStatus>("/desktop");
-        if (id === revision.current) setStatus(next);
+        if (id === revision.current) {
+          setStatus(next);
+          if (!next.daemonRunning || !next.enabled) setTested(false);
+        }
       } catch {
-        if (id === revision.current)
-          setError("Could not check desktop status.");
+        if (id === revision.current) setStatus(null);
       }
     }
     void load();
-    const timer = setInterval(() => void load(), 4000);
+    const timer = setInterval(() => void load(), 5000);
     return () => {
       ++revision.current;
       clearInterval(timer);
     };
   }, [busy]);
-  async function act(path: string, body: Record<string, unknown> = {}) {
+  async function act(enabled?: boolean) {
     ++revision.current;
     setBusy(true);
     setTested(false);
     setError("");
     try {
-      if (path === "test-cua") {
+      if (enabled === undefined) {
         await control("/desktop/test-cua", {});
         setTested(true);
       } else {
-        setStatus(await control<DesktopStatus>(`/desktop/${path}`, body));
+        setStatus(
+          await control<DesktopStatus>("/desktop/settings", {
+            provider: "cua",
+            enabled,
+          }),
+        );
       }
     } catch (e) {
       setError((e as Error).message);
@@ -53,154 +53,72 @@ export function DesktopConnection() {
       setBusy(false);
     }
   }
-  const cua = status?.provider === "cua";
+  const linux = status?.platform === "linux";
   return (
     <section className="settings-section desktop-settings">
-      <h3>Native desktop provider</h3>
-      {status ? (
+      <h3>Cua Driver</h3>
+      {!status ? (
+        <p role="status">Checking connection…</p>
+      ) : (
         <>
           <div className="settings-group">
-            {(["cua", "peekaboo"] as const).map((provider) => (
-              <button
-                type="button"
-                className="settings-row"
-                key={provider}
-                aria-pressed={status.provider === provider}
-                disabled={
-                  busy ||
-                  (provider === "peekaboo" && status.platform !== "darwin")
-                }
-                onClick={() => {
-                  if (provider !== status.provider)
-                    void act("settings", { provider, enabled: false });
-                }}
-              >
-                <span>
-                  {providers[provider]}
-                  {provider === "peekaboo" && " (Mac only)"}
-                </span>
-                {status.provider === provider && (
-                  <Check size={18} aria-hidden />
-                )}
-              </button>
-            ))}
-          </div>
-          <div className="settings-group">
             <label className="settings-row desktop-toggle">
-              <span>Let agents control this computer</span>
+              <span>Let agents control the desktop</span>
               <input
                 type="checkbox"
                 role="switch"
                 checked={status.enabled}
                 disabled={busy || (!status.enabled && !status.installed)}
-                onChange={(e) =>
-                  void act("settings", {
-                    provider: status.provider,
-                    enabled: e.target.checked,
-                  })
-                }
+                onChange={(e) => void act(e.target.checked)}
               />
             </label>
-          </div>
-          <p className="settings-footnote">
-            All agents can read, capture and interact with apps on the Jelly
-            host. Changes save immediately. Switching providers turns access
-            off. Start a new run after enabling.
-          </p>
-          {!status.platformSupported ? (
-            <p className="settings-footnote">
-              This provider does not support the Jelly host’s operating system.
-            </p>
-          ) : status.installed ? (
-            <div className="settings-group" aria-live="polite">
-              <div className="settings-row">
-                <span>{providers[status.provider]}</span>
-                <span className="row-value">
-                  {status.version ?? "Installed"}
-                </span>
-              </div>
-              {cua && (
-                <div className="settings-row">
-                  <span>Daemon</span>
+            {status.enabled && status.installed && (
+              <>
+                <div className="settings-row" role="status">
+                  <span>{linux ? "Dedicated desktop" : "Mac desktop"}</span>
                   <span className="row-value">
-                    {status.daemonRunning ? "Running" : "Unavailable"}
+                    {busy
+                      ? "Connecting…"
+                      : status.daemonRunning
+                        ? "Running"
+                        : linux
+                          ? "Starts on demand"
+                          : "Offline"}
                   </span>
                 </div>
-              )}
-              {cua && status.enabled && (
                 <button
-                  type="button"
                   className="settings-row"
+                  type="button"
                   disabled={busy}
-                  onClick={() => void act("test-cua")}
+                  onClick={() => void act()}
                 >
                   Test connection
-                  {tested && status.daemonRunning && (
-                    <span className="row-value">Driver responded</span>
-                  )}
+                  {tested && <Check size={18} aria-label="Connected" />}
                 </button>
-              )}
-              {status.permissions.map((permission) => (
-                <div className="settings-row" key={permission.name}>
-                  <span>{permission.name}</span>
-                  <span className="row-value">
-                    {permission.granted ? (
-                      <Check size={16} aria-label="Granted" />
-                    ) : (
-                      <X size={16} aria-label="Missing" />
-                    )}
-                  </span>
-                </div>
-              ))}
-              {!cua && status.permissions.some((p) => !p.granted) && (
-                <button
-                  type="button"
-                  className="settings-row"
-                  disabled={busy}
-                  onClick={() => void act("permissions")}
-                >
-                  Grant permissions…
-                </button>
-              )}
-            </div>
+              </>
+            )}
+          </div>
+          <p className="settings-footnote">
+            {linux
+              ? "Jelly starts and restores its own desktop automatically. "
+              : ""}
+            All agents can see and interact with apps
+            {linux ? " on that desktop" : " on this Mac"}. Screenshots and text
+            may appear in chat. Changes save immediately.
+          </p>
+          {!status.platformSupported ? (
+            <p>This host does not support desktop control.</p>
           ) : (
-            !cua && (
-              <div className="settings-description">
-                <p>Install Peekaboo:</p>
-                <pre className="desktop-install">
-                  <code>{PEEKABOO_INSTALL}</code>
-                </pre>
-                <a href={PEEKABOO_URL} target="_blank" rel="noreferrer">
-                  More about Peekaboo
-                </a>
-              </div>
+            (!status.installed || (!linux && !status.daemonRunning)) && (
+              <a href={CUA_URL} target="_blank" rel="noreferrer">
+                Set up Cua Driver
+              </a>
             )
           )}
-          {cua && status.platformSupported && (
-            <div className="settings-description">
-              {!status.daemonRunning && (
-                <p>
-                  {!status.installed &&
-                    "Install Cua Driver on the Jelly host. "}
-                  Run <code>cua-driver serve</code> in your desktop session.
-                </p>
-              )}
-              <p>
-                Check permissions with <code>cua-driver doctor</code>.{" "}
-                {status.platform === "linux" &&
-                  "On Wayland, the default driver can only see XWayland apps."}
-              </p>
-              <a href={CUA_URL} target="_blank" rel="noreferrer">
-                Cua Driver setup guide
-              </a>
-            </div>
-          )}
         </>
-      ) : (
-        !error && <p role="status">Checking…</p>
       )}
       {error && (
-        <p className="error-text" role="alert">
+        <p role="alert" className="error-text">
           {error}
         </p>
       )}

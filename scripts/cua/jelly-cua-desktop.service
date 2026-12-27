@@ -1,0 +1,20 @@
+[Unit]
+Description=Jelly dedicated X11 desktop for Cua Driver
+Upholds=jelly-cua-driver.service
+StartLimitIntervalSec=90
+StartLimitBurst=6
+
+[Service]
+Type=notify
+NotifyAccess=all
+RuntimeDirectory=jelly-cua
+RuntimeDirectoryMode=0700
+ExecStart=%h/.local/bin/jelly-desktop %h/.local/libexec/jelly-cua-desktop
+Restart=always
+RestartSec=3
+TimeoutStartSec=25
+TimeoutStopSec=10
+UMask=0077
+
+[Install]
+WantedBy=default.target

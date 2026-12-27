@@ -636,6 +636,42 @@ test("viewer-disconnect cleanup cannot overwrite a newer stopping handback with 
   } finally { stopped.resolve(); await f.close(); }
 });
 
+test("automatic recovery drains only interrupted viewers and never completes sign-in", async () => {
+  const f = await fixture();
+  const share = f.share;
+  let drained = 0, done = 0;
+  const latch = join(f.chrome.bridge.directory, "desktop-share.json");
+  try {
+    share.onDone = () => { done++; };
+    Object.assign(share, { owner: "session", drainDesktop: async () => { drained++; } });
+    for (const status of ["sharing", "pausing", "disconnected", "stopping"] as const) {
+      Object.assign(share, { status });
+      await share.recoverInterrupted();
+      expect(share.state().status).toBe(status);
+    }
+    Object.assign(share, { status: "failed", authUncertain: true });
+    (share as any).persist();
+    await share.recoverInterrupted();
+    expect(existsSync(latch)).toBe(true);
+    Object.assign(share, { authUncertain: false, handoffs: [{ agent: "a", id: "sign-in" }] });
+    await share.recoverInterrupted();
+    expect(drained).toBe(0);
+    Object.assign(share, { handoffs: [] });
+    (share as any).persist();
+    await Promise.all([share.recoverInterrupted(), share.recoverInterrupted()]);
+    expect(share.state().status).toBe("idle");
+    expect(drained).toBe(1);
+    expect(done).toBe(0);
+    expect(existsSync(latch)).toBe(false);
+    Object.assign(share, { status: "orphaned" });
+    (share as any).persist();
+    await share.recoverInterrupted();
+    expect(share.state().status).toBe("idle");
+    expect(drained).toBe(2);
+    expect(done).toBe(0);
+  } finally { await f.close(); }
+});
+
 test("cleanup-only orphan acquires native privacy exclusion without viewing before reopening admission", async () => {
   const f = await fixture();
   let safe = false, drained = 0;

@@ -492,7 +492,7 @@ export function AgentDetails({
               }}
             />
             <SettingsRow
-              label="Computer control"
+              label="Chrome viewer"
               disabled={!connected}
               onClick={() => setComputerOpen(true)}
             />

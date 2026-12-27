@@ -136,8 +136,8 @@ export function ComputerControlPanel({
           controlId: next.controlId,
         }).catch(() => {});
       }
-    } catch (e) {
-      if (alive.current) setError((e as Error).message);
+    } catch {
+      if (alive.current) setError("The Chrome viewer couldn’t connect.");
     } finally {
       controlling.current = false;
       if (alive.current) {
@@ -162,8 +162,8 @@ export function ComputerControlPanel({
         setViewer(true);
         setRevision((n) => n + 1);
       }
-    } catch (e) {
-      if (alive.current) setError((e as Error).message);
+    } catch {
+      if (alive.current) setError("The Chrome viewer couldn’t reconnect.");
     } finally {
       controlling.current = false;
       if (alive.current) {
@@ -183,7 +183,7 @@ export function ComputerControlPanel({
     connection.current = null;
     try {
       const current = state;
-      if (current && (current.owned || (cleanupOnly && current.status === "orphaned"))) {
+      if (current?.owned) {
         doneSent.current = true;
         const next = await control<ChromeShareState>("/chrome/share/release", {
           generation: current.generation,
@@ -196,12 +196,9 @@ export function ComputerControlPanel({
         }
       }
       return true;
-    } catch (e) {
-      if (alive.current)
-        setError(
-          `Viewer cleanup needs retry. Browser agents can continue. ${(e as Error).message}`,
-        );
-      return true; // Local input is off; cleanup remains recorded for retry.
+    } catch {
+      // Local input is already off. The server owns teardown and retries.
+      return true;
     } finally {
       controlling.current = false;
       if (alive.current) {
@@ -236,7 +233,7 @@ export function ComputerControlPanel({
     state.status !== "orphaned";
   return (
     <Modal
-      title="Computer control"
+      title="Chrome viewer"
       kind="panel"
       className={`chrome-share-panel${connected && viewer && state?.owned && state.status === "sharing" ? " computer-control-active" : ""}`}
       onClose={onClose}
@@ -278,7 +275,7 @@ export function ComputerControlPanel({
               disabled={busy}
               onClick={() => void handback(state.status === "failed")}
             >
-              {state.status === "failed" ? "Retry cleanup" : "Done"}
+              Done
             </button>
           </div>
         </div>
@@ -294,9 +291,9 @@ export function ComputerControlPanel({
         connection={connection} screen={screen}
       />}
       </div>
-      {(error || connectionError || state?.error) && (
+      {state?.status !== "orphaned" && state?.status !== "failed" && (error || connectionError) && (
         <p role="alert" className="error-text">
-          {error || state?.error || connectionError}
+          {error || "The Chrome viewer disconnected."}
         </p>
       )}
       {!state && (
@@ -366,17 +363,7 @@ export function ComputerControlPanel({
         </details>
       )}
       {state?.status === "orphaned" && (
-        <ChatFormCard
-          title="Viewer cleanup needed"
-          icon={<Monitor size={22} />}
-          description="An earlier connection was interrupted. Retry cleanup before opening another viewer. Browser agents can continue."
-        >
-          <ChatFormActions>
-            <button disabled={busy} onClick={() => void handback(true)}>
-              Retry cleanup
-            </button>
-          </ChatFormActions>
-        </ChatFormCard>
+        <p role="status">The Chrome viewer is offline. You can keep using Jelly.</p>
       )}
     </Modal>
   );

@@ -847,19 +847,18 @@ print(rx.value, ry.value) if ${position ? "True" : "False"} else print(bool(a[k 
   const stopCapture = share.stopCapture.bind(share);
   share.stopCapture = async () => { throw new Error("Fixture cleanup failure"); };
   await page.keyboard.press("Escape");
-  await page.getByRole("dialog", { name: "Computer control" }).waitFor({ state: "detached" });
+  await page.getByRole("dialog", { name: "Chrome viewer" }).waitFor({ state: "detached" });
   expect(chrome.humanState()).toBe(false);
   expect(await humanUsingAfter(a, oldBrowserTab)).toBe(false);
   share.stopCapture = stopCapture;
   await openChromeViewer(page);
-  await page.getByRole("button", { name: "Retry cleanup", exact: true }).click();
   await page.getByRole("button", { name: "Take control", exact: true }).waitFor();
   expect(share.process).toBeNull();
   expect(share.runtime).toBeNull();
   expect(share.clipboard.children.size).toBe(0);
   expect(await inputState()).toBe("False False");
   await page.keyboard.press("Escape");
-  await page.getByRole("dialog", { name: "Computer control" }).waitFor({ state: "detached" });
+  await page.getByRole("dialog", { name: "Chrome viewer" }).waitFor({ state: "detached" });
   expect(chrome.state(other.id).task?.paused).toBe(false);
   expect(readlinkSync(join(profileDir, "SingletonLock"))).toBe(pidBefore);
   expect(
@@ -909,14 +908,8 @@ print(rx.value, ry.value) if ${position ? "True" : "False"} else print(bool(a[k 
   await waitFor(
     () => chrome.state(agent.id).task?.pauseState === "disconnected",
   );
-  await waitFor(() => app.service.chromeShare.state().status === "failed");
-  await page
-    .getByRole("button", {
-      name: "Retry cleanup",
-      exact: true,
-    })
-    .waitFor();
-  expect(chrome.humanState()).toBe(true);
+  await waitFor(() => app.service.chromeShare.state().status === "idle");
+  expect(chrome.humanState()).toBe(false);
   // Public paused means acknowledged human-safe state, and must stay false if
   // the real native peer disconnected. Assert authority revocation separately.
   const failedTask = tasks.get(agent.id);
@@ -938,13 +931,7 @@ print(rx.value, ry.value) if ${position ? "True" : "False"} else print(bool(a[k 
       })
     ).status;
   }, app.service.chromeShare.state().generation);
-  expect(failedTicket).toBe(409);
-  await page
-    .getByRole("button", {
-      name: "Retry cleanup",
-      exact: true,
-    })
-    .click();
+  expect(failedTicket).toBe(403);
   await page
     .getByRole("heading", {
       name: "Use the computer",

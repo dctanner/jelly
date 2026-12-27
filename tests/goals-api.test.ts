@@ -18,7 +18,7 @@ async function fixture() {
     configDir: join(dir, "config"),
     port: 0,
     claudeStatusCheck: unavailableClaudeStatus,
-    desktopOptions: { cliPath: null },
+    desktopOptions: { cuaPath: null },
   });
   cleanup.push(() => app.close());
   const origin = app.server.url.origin,

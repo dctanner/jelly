@@ -1,0 +1,11 @@
+#!/bin/bash
+# Run one GUI application on the persistent Jelly/Cua display, without a GNOME login.
+set -eu
+export DISPLAY=:88 XDG_SESSION_TYPE=x11 XDG_CURRENT_DESKTOP=Openbox XDG_SESSION_DESKTOP=openbox
+export XDG_RUNTIME_DIR="/run/user/$UID/jelly-cua"
+export XAUTHORITY="$XDG_RUNTIME_DIR/Xauthority" DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+export GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb SDL_VIDEODRIVER=x11 MOZ_ENABLE_WAYLAND=0 ELECTRON_OZONE_PLATFORM_HINT=x11
+# Don't leave a GVfs FUSE mount behind when the private session restarts.
+export GVFS_DISABLE_FUSE=1 GTK_A11Y=atspi CUA_DRIVER_RS_ENABLE_WAYLAND=0
+unset WAYLAND_DISPLAY WAYLAND_SOCKET SESSION_MANAGER NO_AT_BRIDGE AT_SPI_BUS_ADDRESS GNOME_DESKTOP_SESSION_ID
+exec "$@"

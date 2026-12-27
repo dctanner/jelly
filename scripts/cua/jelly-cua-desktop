@@ -1,0 +1,38 @@
+#!/bin/bash
+# Supervise an authenticated, local-only X server, desktop bus and window manager.
+set -euo pipefail
+umask 077
+xvfb="$HOME/.local/libexec/jelly-cua-xvfb"
+[[ -x $xvfb && $DISPLAY == :88 && $XDG_RUNTIME_DIR == /run/user/$UID/jelly-cua ]]
+# No untrusted client may connect during startup. Never put the cookie in argv.
+: > "$XAUTHORITY"
+printf 'add %s . %s\n' "$DISPLAY" "$(mcookie)" | xauth -q -f "$XAUTHORITY"
+"$xvfb" "$DISPLAY" -nolisten tcp -auth "$XAUTHORITY" -noreset -screen 0 1920x1080x24 -dpi 96 +extension RANDR +extension XTEST &
+x=$!
+for n in {1..100}; do
+  kill -0 "$x" || exit 1
+  if xdpyinfo >/dev/null 2>&1; then break; fi
+  sleep .05
+done
+xdpyinfo >/dev/null
+xset s off
+xsetroot -solid '#243347'
+dbus-daemon --session --nofork --address="$DBUS_SESSION_BUS_ADDRESS" &
+b=$!
+for n in {1..100}; do
+  kill -0 "$b" || exit 1
+  [[ -S $XDG_RUNTIME_DIR/bus ]] && break
+  sleep .05
+done
+busctl --address="$DBUS_SESSION_BUS_ADDRESS" --timeout=5 call org.a11y.Bus /org/a11y/bus org.a11y.Bus GetAddress >/dev/null
+openbox --sm-disable &
+w=$!
+for n in {1..100}; do
+  kill -0 "$w" || exit 1
+  if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; then break; fi
+  sleep .05
+done
+xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'
+systemd-notify --ready --status='Jelly X11 desktop ready (1920x1080, Openbox, AT-SPI)'
+wait -n "$x" "$b" "$w" || true
+exit 1

@@ -128,7 +128,7 @@ export function InterventionCard({
       </dl></details>
       <ChatFormActions>
         <button disabled={busy} onClick={() => void act(false)}>Reject recovery</button>
-        <button disabled={busy} onClick={() => setShareOpen(true)}>Computer control</button>
+        <button disabled={busy} onClick={() => setShareOpen(true)}>Chrome viewer</button>
         <button className="primary" disabled={busy} onClick={() => void confirmRecovery()}>{busy ? "Awaiting cleanup…" : "Confirm session retirement"}</button>
       </ChatFormActions>
       {shareOpen && <ComputerControlPanel agentId={item.agentId} onClose={() => setShareOpen(false)} onChange={onChange} />}

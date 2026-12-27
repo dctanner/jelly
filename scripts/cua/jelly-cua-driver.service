@@ -1,0 +1,14 @@
+[Unit]
+Description=Jelly Cua Driver
+After=jelly-cua-desktop.service
+BindsTo=jelly-cua-desktop.service
+PartOf=jelly-cua-desktop.service
+StartLimitIntervalSec=60
+StartLimitBurst=6
+
+[Service]
+ExecStart=%h/.local/bin/jelly-desktop %h/.local/libexec/jelly-cua-driver serve --permission-mode standard --socket %t/jelly-cua/driver.sock --pid-file %t/jelly-cua/driver.pid
+Restart=always
+RestartSec=2
+TimeoutStopSec=10
+UMask=0077

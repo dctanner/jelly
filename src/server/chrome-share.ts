@@ -49,6 +49,9 @@ export class ChromeShare implements VncEndpoint {
   private transition: Promise<void> | null = null;
   private captureCleanup: Promise<void> | null = null;
   private returning = false;
+  private recovery: Promise<void> | null = null;
+  private retryAfter = 0;
+  private retryDelay = 1_000;
   private handoffs: { agent: string; id: string }[] = [];
   onDone: (handoffs: { agent: string; id: string }[]) => void | Promise<void> = () => {};
   private connections = new Set<() => void>();
@@ -137,6 +140,7 @@ export class ChromeShare implements VncEndpoint {
     this.expiry = setInterval(() => {
       this.checkOwner();
       this.checkPrivacy();
+      void this.recoverInterrupted();
     }, 1000);
     this.expiry.unref();
     chrome.bridge.onDesktopLoss = profile => {
@@ -221,6 +225,30 @@ export class ChromeShare implements VncEndpoint {
     this.process?.kill("SIGTERM");
     this.authProcess?.kill("SIGTERM");
     this.changed();
+  }
+  /** Never take over a disconnected viewer, acknowledge a sign-in or open a
+   * connection. Use the same attested teardown as Done, with bounded backoff. */
+  async recoverInterrupted(): Promise<void> {
+    if (this.recovery) return this.recovery;
+    if (this.closing || this.returning || this.transition || this.captureCleanup ||
+        (this.status !== "orphaned" && this.status !== "failed") ||
+        this.authUncertain || this.handoffs.length || this.chrome.pendingHandoffs().length ||
+        Date.now() < this.retryAfter) return;
+    // A prior boot's vanished runtime cannot be cleaned. Leave its viewer locked.
+    if (this.runtime && !this.blocksHostDesktop()) {
+      this.retryAfter = Date.now() + 300_000;
+      return;
+    }
+    this.recovery = this.finishShare(undefined, this.generation, true, this.controlId ?? undefined)
+      .then(() => {
+        this.retryAfter = 0;
+        this.retryDelay = 1_000;
+      }, () => {
+        this.retryAfter = Date.now() + this.retryDelay;
+        this.retryDelay = Math.min(300_000, this.retryDelay * 2);
+      })
+      .finally(() => { this.recovery = null; });
+    return this.recovery;
   }
   private binary() {
     const binary = [
@@ -764,8 +792,14 @@ export class ChromeShare implements VncEndpoint {
     if (JSON.stringify(attested) !== JSON.stringify(record.auth)) throw new ChromeDesktopError("OS authentication daemon changed. Keep the viewer closed.");
   }
   async release(session: string, generation: unknown, cleanupOnly = false, controlId?: unknown) {
+    return this.finishShare(session, generation, cleanupOnly, controlId);
+  }
+  private async finishShare(session: string | undefined, generation: unknown, cleanupOnly: boolean, controlId?: unknown) {
     const orphan = this.status === "orphaned";
-    if (orphan) {
+    if (session === undefined) {
+      if (!cleanupOnly || (!orphan && this.status !== "failed") || this.handoffs.length || this.connections.size)
+        throw new HttpError(409, "Viewer still in use.");
+    } else if (orphan) {
       if (!cleanupOnly)
         throw new HttpError(
           400,
@@ -783,7 +817,7 @@ export class ChromeShare implements VncEndpoint {
     this.chrome.setHumanDesktop(false);
     const handoffs = this.handoffs;
     this.handoffs = [];
-    const notified = Promise.resolve(this.onDone(handoffs));
+    const notified = Promise.resolve(session === undefined ? undefined : this.onDone(handoffs));
     void notified.catch(() => {});
     // Snapshot only already-completed obligations. Never turn failed native
     // cleanup into permission to retire a dead display within this request.
@@ -827,7 +861,8 @@ export class ChromeShare implements VncEndpoint {
     const current = () => !this.closing && this.returning && this.status === "stopping" &&
       this.generation === expected.generation && this.failureEpoch === expected.failure &&
       this.owner === expected.owner && this.ownedGeneration === expected.owned && this.profileGeneration === expected.profile &&
-      this.ownerValid(session) && (orphan || this.owner === session) && (!privacyReady || this.privacyValid()) &&
+      (session === undefined ? !this.chrome.pendingHandoffs().length : this.ownerValid(session) && (orphan || this.owner === session)) &&
+      (!privacyReady || this.privacyValid()) &&
       (!expected.owned || (cleanOwned ? cleanCurrent() : stoppedOwned ? stoppedCurrent() : this.ownedAlive()));
     const requireCurrent = () => { if (!current()) throw new ChromeDesktopError("Desktop handback was revoked. Keep the viewer closed."); };
     this.changed();
@@ -878,7 +913,8 @@ export class ChromeShare implements VncEndpoint {
     this.closing = true;
     ++this.failureEpoch;
     clearInterval(this.expiry);
-    if (this.status === "idle") return;
+    await this.recovery;
+    if (this.status === "idle" || (this.status === "orphaned" && !this.process && !this.authProcess && !this.transition && !this.captureCleanup)) return;
     this.status = "stopping";
     this.revoke();
     await this.transition?.catch(() => {});

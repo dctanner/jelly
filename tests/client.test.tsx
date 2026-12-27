@@ -212,26 +212,26 @@ test("Firecrawl Settings ignores a stale initial read after saving and keeps fai
   expect(input.hasAttribute("disabled")).toBe(false);
 });
 
-test("Computer control is shared by agent options and Connected Chrome settings", async () => {
+test("Chrome viewer is shared by agent options and Connected Chrome settings", async () => {
   const a = await setup();
   render(<App />);
   await waitForConnectedAgent();
   expect(screen.queryByRole("button", { name: /^Computer$/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Agent options" }));
   await screen.findByRole("button", { name: "Fresh Session" });
-  expect(screen.getByRole("button", { name: "Computer control" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "Chrome viewer" })).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
   fireEvent.click(screen.getByRole("button", { name: "Agent list menu" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
   expect(screen.queryByRole("button", { name: /Browser target|Browser controller/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Connected Chrome" }));
   expect(screen.queryByLabelText("Browser target")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Computer control" }));
-  const computer = await screen.findByRole("dialog", { name: "Computer control" });
+  fireEvent.click(screen.getByRole("button", { name: "Chrome viewer" }));
+  const computer = await screen.findByRole("dialog", { name: "Chrome viewer" });
   await within(computer).findByRole("heading", { name: "Use the computer" });
   expect(a.service.chromeShare.state().status).toBe("idle");
   fireEvent.click(within(computer).getByRole("button", { name: "Close dialog" }));
-  await waitFor(() => expect(!!screen.queryByRole("dialog", { name: "Computer control" })).toBe(false));
+  await waitFor(() => expect(!!screen.queryByRole("dialog", { name: "Chrome viewer" })).toBe(false));
 });
 
 test("React client connects, creates an agent, sends through Pi, renders tool completion and restores history on remount", async () => {

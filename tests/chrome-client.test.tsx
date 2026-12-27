@@ -35,6 +35,9 @@ function transport(task: ChromeStatus["task"] = null) {
     });
     if (path.includes("control-session"))
       return Response.json({ csrf: "fixture" });
+    if (path.endsWith("/desktop"))
+      return Response.json({ provider: "cua", platform: "linux", enabled: true,
+        installed: true, platformSupported: true, daemonRunning: true });
     if (path.includes("/chrome?"))
       return Response.json({
         selectedProfile: "global",
@@ -121,7 +124,7 @@ test("Connected Chrome configuration has no site restrictions, only a profile an
     }),
   );
   expect(screen.queryByLabelText("Browser target")).toBeNull();
-  expect(screen.getByRole("button", { name: "Computer control" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Chrome viewer" })).toBeTruthy();
 });
 
 test("Done remains available for disconnected/stale human-use and sends the bound request ID without secrets", async () => {
@@ -166,7 +169,19 @@ test("a stale sign-in card surfaces the identity conflict without marking a newe
   expect(screen.getByRole("button", { name: "Done" })).toBeTruthy();
 });
 
-test("global Settings and agent menu open the same Computer control options with correct profile context", async () => {
+test("Computer control opens only Cua and never requests the Chrome viewer", async () => {
+  const calls = transport();
+  render(<Settings data={data} theme="system" setTheme={() => {}} onClose={() => {}} refresh={async () => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "Computer control" }));
+  await screen.findByText("Dedicated desktop");
+  expect(screen.getByRole("switch", { name: "Let agents control the desktop" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+  await waitFor(() => expect(calls.some(c => c.path.endsWith("/desktop/test-cua"))).toBe(true));
+  expect(calls.some(c => c.path.includes("/chrome"))).toBe(false);
+  expect(screen.queryByText(/cleanup/i)).toBeNull();
+});
+
+test("global Settings and agent menu open the same Chrome viewer with correct profile context", async () => {
   for (const entry of ["global", "agent", "browser-settings"] as const) {
     const calls = transport(task);
     if (entry === "global")
@@ -205,8 +220,9 @@ test("global Settings and agent menu open the same Computer control options with
         />,
       );
     else render(<ChromeConnection data={data} refresh={async () => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "Computer control" }));
-    await screen.findByRole("dialog", { name: "Computer control" });
+    if (entry === "global") fireEvent.click(screen.getByRole("button", { name: "Connected Chrome" }));
+    fireEvent.click(screen.getByRole("button", { name: "Chrome viewer" }));
+    await screen.findByRole("dialog", { name: "Chrome viewer" });
     await waitFor(() =>
       expect(
         (

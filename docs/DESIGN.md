@@ -98,13 +98,14 @@ Use `ChatFormCard` and `ChatFormActions` from `src/client/ChatFormCard.tsx` for 
 
 ## Computer control and Connected Chrome
 
-Settings and every agent menu open the same `ComputerControlPanel`: global human
-computer access, not an agent/browser ownership transfer. Use **Take control**,
-**Done**, and relevant reconnect/cleanup retry. Keep browser profile/site access
+**Settings → Computer control** is the Cua agent desktop switch and test.
+**Chrome viewer** in Connected Chrome and the agent menu opens `ComputerControlPanel`:
+global human access, not an agent/browser ownership transfer. Use **Take control**,
+**Done**, and **Reconnect**. Internal cleanup is not a user task. Keep browser profile/site access
 in separate Connected Chrome settings. A contextual, collapsed Advanced section
 may close that agent’s idle browser session for recovery; it is not computer
 ownership. Agent context must preserve its pinned
-computer; never silently choose a different desktop or route to native Mac
+computer; never silently choose a different desktop or route to agent
 automation controls. The global entry works without a selected agent.
 If a global configured browser is disconnected, an explicit **Use installed
 computer** choice may expose the installed desktop; never silently change an

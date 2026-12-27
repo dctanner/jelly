@@ -1,21 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
-import { Type } from "typebox";
+import { join, resolve } from "node:path";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import type {
-  DesktopPermission,
-  DesktopProvider,
-  DesktopStatus,
-} from "../shared/desktop";
+import type { DesktopStatus } from "../shared/desktop";
 import { cuaTool } from "./cua-driver";
-import { MAX_OUTPUT, run } from "./desktop-cli";
+import { run } from "./desktop-cli";
 import { HttpError } from "./errors";
-import { rasterMime } from "./raster-images";
-import { MAX_TOOL_IMAGE_BYTES } from "../shared/tool-images";
 
-const CANDIDATES = ["/opt/homebrew/bin/peekaboo", "/usr/local/bin/peekaboo"];
-const CUA_CANDIDATES = [
+const candidates = [
   join(homedir(), ".local/bin/cua-driver"),
   "/opt/homebrew/bin/cua-driver",
   "/usr/local/bin/cua-driver",
@@ -24,35 +16,31 @@ const CUA_CANDIDATES = [
 
 export interface DesktopOptions {
   platform?: string;
-  /** Override CLI discovery (tests). */
-  cliPath?: string | null;
+  /** Test fixtures never install or start host services. */
   cuaPath?: string | null;
+  startDesktop?: () => Promise<void>;
 }
 
 export class Desktop {
   private enabled = false;
-  private provider: DesktopProvider;
+  private revision = 0;
   private pending = new Set<Promise<unknown>>();
   private sessions = new Map<string, { cli: string; session: string }>();
+  private starting: Promise<void> | null = null;
   private configPath: string;
   private cached: { at: number; status: DesktopStatus } | null = null;
   constructor(
-    dataDir: string,
+    private dataDir: string,
     private options: DesktopOptions = {},
     private notify: () => void = () => {},
     private reserved: () => boolean = () => false,
+    private recoverViewer: () => Promise<void> = async () => {},
   ) {
     this.configPath = join(dataDir, "desktop.json");
-    this.provider = this.platform === "darwin" ? "peekaboo" : "cua";
     try {
       const saved = JSON.parse(readFileSync(this.configPath, "utf8"));
-      // An old enabled flag only ever authorized Peekaboo, even on Linux.
-      const provider =
-        saved.provider === undefined ? "peekaboo" : saved.provider;
-      if (provider === "peekaboo" || provider === "cua") {
-        this.provider = provider;
-        this.enabled = saved.enabled === true;
-      }
+      // Legacy settings never authorized Cua.
+      this.enabled = saved.provider === "cua" && saved.enabled === true;
     } catch {
       this.enabled = false;
     }
@@ -61,252 +49,189 @@ export class Desktop {
     return this.options.platform ?? process.platform;
   }
   get platformSupported() {
-    return (
-      this.platform === "darwin" ||
-      (this.provider === "cua" && this.platform === "linux")
-    );
+    return this.platform === "darwin" || this.platform === "linux";
   }
-  cli(): string | null {
-    if (this.provider === "cua") {
-      if (this.options.cuaPath !== undefined) return this.options.cuaPath;
-      return CUA_CANDIDATES.find((path) => existsSync(path)) ?? null;
-    }
-    if (this.options.cliPath !== undefined) return this.options.cliPath;
-    return CANDIDATES.find((path) => existsSync(path)) ?? null;
+  private cli() {
+    if (!this.platformSupported) return null;
+    if (this.options.cuaPath !== undefined) return this.options.cuaPath;
+    return candidates.find((path) => existsSync(path)) ?? null;
   }
   get active() {
-    return this.enabled && this.platformSupported && !!this.cli();
+    return this.enabled && !!this.cli();
+  }
+  // Never fall back to another daemon controlling the logged-in desktop.
+  private socketArgs(status = false) {
+    if (this.platform !== "linux") return [];
+    const base = `/run/user/${process.getuid!()}/jelly-cua/driver`;
+    return [
+      "--socket",
+      `${base}.sock`,
+      ...(status ? ["--pid-file", `${base}.pid`] : []),
+    ];
+  }
+  private async running(cli: string) {
+    const result = await run(cli, ["status", ...this.socketArgs(true)], 5_000);
+    return result.code === 0 && /daemon is running/i.test(result.stdout);
   }
   async status(fresh = false): Promise<DesktopStatus> {
     if (!fresh && this.cached && Date.now() - this.cached.at < 3000)
       return this.cached.status;
-    const cli = this.platformSupported ? this.cli() : null;
-    const provider = this.provider;
-    let daemonRunning: boolean | undefined;
-    let version: string | null = null;
-    let permissions: DesktopPermission[] = [];
-    if (cli && provider === "cua") {
-      const [v, daemon] = await Promise.all([
-        run(cli, ["--version"], 10_000),
-        run(cli, ["status"], 10_000),
-      ]);
-      version = v.stdout.match(/cua-driver(?:-rs)?\s+([\w.-]+)/i)?.[1] ?? null;
-      daemonRunning =
-        daemon.code === 0 && /daemon is running/i.test(daemon.stdout);
-    } else if (cli) {
-      const [v, p] = await Promise.all([
-        run(cli, ["--version"], 10_000),
-        run(cli, ["permissions", "--json"], 15_000),
-      ]);
-      version = v.stdout.match(/Peekaboo\s+([\w.-]+)/)?.[1] ?? null;
-      try {
-        const rows = JSON.parse(p.stdout)?.data?.permissions;
-        if (Array.isArray(rows))
-          permissions = rows.map((row: Record<string, unknown>) => ({
-            name: String(row.name),
-            granted: row.isGranted === true,
-            instructions:
-              typeof row.grantInstructions === "string"
-                ? row.grantInstructions
-                : undefined,
-          }));
-      } catch {
-        /* Unknown permissions are shown as empty. */
-      }
-    }
-    if (provider !== this.provider) return this.status();
+    const cli = this.cli();
+    const [version, daemonRunning] = cli
+      ? await Promise.all([run(cli, ["--version"], 5_000), this.running(cli)])
+      : ([null, false] as const);
     const status: DesktopStatus = {
-      provider,
+      provider: "cua",
       platform: this.platform,
-      daemonRunning,
       enabled: this.enabled,
       platformSupported: this.platformSupported,
       installed: !!cli,
-      version,
-      permissions,
+      version:
+        version?.stdout.match(/cua-driver(?:-rs)?\s+([\w.-]+)/i)?.[1] ?? null,
+      daemonRunning,
     };
     this.cached = { at: Date.now(), status };
     return status;
   }
   async configure(input: unknown): Promise<DesktopStatus> {
-    // A pre-provider client can turn off access, but only opt in to Peekaboo.
-    const { enabled, provider = enabled ? "peekaboo" : this.provider } =
-      (input ?? {}) as Partial<DesktopStatus>;
+    const { enabled, provider } = (input ?? {}) as Partial<DesktopStatus>;
     if (typeof enabled !== "boolean")
       throw new HttpError(400, "enabled must be a boolean.");
-    if (provider !== "peekaboo" && provider !== "cua")
+    if (provider !== "cua" && (enabled || provider !== undefined))
       throw new HttpError(400, "Unknown desktop provider.");
-    mkdirSync(join(this.configPath, ".."), { recursive: true, mode: 0o700 });
-    writeFileSync(this.configPath, JSON.stringify({ enabled, provider }), {
-      mode: 0o600,
-    });
-    this.provider = provider;
+    const cli = this.cli();
+    if (enabled && !cli) throw new HttpError(409, "Install Cua Driver first.");
+    mkdirSync(this.dataDir, { recursive: true, mode: 0o700 });
+    writeFileSync(
+      this.configPath,
+      JSON.stringify({ enabled, provider: "cua" }),
+      { mode: 0o600 },
+    );
     this.enabled = enabled;
+    this.revision++;
     this.cached = null;
     this.notify();
+    if (enabled && cli && !this.reserved()) await this.ensureDesktop(cli);
     return this.status(true);
   }
-  async requestPermissions(): Promise<DesktopStatus> {
-    if (this.provider !== "peekaboo" || !this.platformSupported)
-      throw new HttpError(
-        400,
-        "Permission requests require Peekaboo on macOS.",
+  private async start(cli: string) {
+    if ((await this.running(cli)) || !this.enabled || this.reserved()) return;
+    if (this.options.startDesktop) await this.options.startDesktop();
+    else if (this.options.cuaPath === undefined) {
+      const setup = resolve(import.meta.dir, "../../scripts/cua/setup.sh");
+      const result = await run(
+        "/bin/bash",
+        [setup, "--ensure", cli, resolve(this.dataDir)],
+        35_000,
       );
-    const cli = this.cli();
-    if (cli)
-      for (const kind of ["accessibility", "screen-recording"])
-        await run(cli, ["permissions", "request", kind], 30_000);
-    return this.status(true);
+      if (result.code !== 0)
+        throw new HttpError(
+          503,
+          "Could not start the Jelly desktop. Check the Linux desktop dependencies.",
+        );
+    }
+    for (let i = 0; i < 20; i++) {
+      if (await this.running(cli)) {
+        this.cached = null;
+        return;
+      }
+      await Bun.sleep(150);
+    }
+    throw new HttpError(503, "Jelly's desktop did not start.");
+  }
+  private async ensureDesktop(cli: string) {
+    if (this.platform !== "linux") return;
+    return (this.starting ??= this.start(cli).finally(() => {
+      this.starting = null;
+    }));
+  }
+  private checkAccess(cli: string, revision: number) {
+    if (!this.enabled || revision !== this.revision || this.cli() !== cli)
+      throw new HttpError(409, "Desktop control changed. Start a new run.");
+    if (this.reserved())
+      throw new HttpError(
+        409,
+        "Finish human computer control or sign-in before using desktop tools.",
+      );
+  }
+  private async dispatch<T>(
+    cli: string,
+    revision: number,
+    execute: () => Promise<T>,
+  ) {
+    // Recovery can drain existing work. Don't enqueue ourselves until it finishes.
+    if (this.enabled && this.reserved()) await this.recoverViewer();
+    this.checkAccess(cli, revision);
+    await this.ensureDesktop(cli);
+    this.checkAccess(cli, revision);
+    const call = execute();
+    this.pending.add(call);
+    try {
+      return await call;
+    } finally {
+      this.pending.delete(call);
+    }
   }
   async drain() {
     await Promise.allSettled(this.pending);
   }
   async testCua() {
     const cli = this.cli();
-    if (!this.active || this.provider !== "cua" || !cli)
+    if (!this.enabled || !cli)
       throw new HttpError(409, "Enable Cua Driver first.");
-    if (this.reserved())
-      throw new HttpError(409, "Finish human computer control or sign-in before using desktop tools.");
-    try {
+    return this.dispatch(cli, this.revision, async () => {
       const result = await run(
         cli,
-        ["call", "check_permissions"],
+        ["call", "check_permissions", ...this.socketArgs()],
         10_000,
         undefined,
         "{}",
       );
-      const report = result.code === 0 && JSON.parse(result.stdout);
-      if (report && typeof report === "object" && !report.error)
-        return { ok: true };
-    } catch {
-      // Do not forward raw CLI diagnostics, paths or desktop contents to the UI.
-    }
-    throw new HttpError(
-      503,
-      "Cua Driver check failed. Run cua-driver doctor on the host.",
-    );
+      try {
+        const report = result.code === 0 && JSON.parse(result.stdout);
+        if (
+          report &&
+          typeof report === "object" &&
+          !report.error &&
+          (this.platform !== "linux" ||
+            (report.x11 === true && report.atspi === true))
+        )
+          return { ok: true };
+      } catch {
+        /* Never forward driver output or desktop contents. */
+      }
+      throw new HttpError(503, "Desktop connection unavailable.");
+    });
   }
   async settle(runId: string) {
     const binding = this.sessions.get(runId);
     if (!binding) return;
     this.sessions.delete(runId);
     const { cli, session } = binding;
-    // Best effort: the daemon may already be offline. Never reuse this label.
     await run(
       cli,
-      ["call", "end_session"],
+      ["call", "end_session", ...this.socketArgs()],
       5_000,
       undefined,
       JSON.stringify({ session }),
     );
   }
   tools(runId?: string): ToolDefinition[] {
-    if (!this.active) return [];
-    const provider = this.provider;
-    const cli = this.cli()!;
-    // One-shot CLI calls lose accessibility snapshots without a shared label.
-    // Use a fresh public alias, not the internal Jelly run/agent identifier.
+    const cli = this.cli();
+    if (!this.enabled || !cli) return [];
+    const revision = this.revision;
     const session = `jelly-${crypto.randomUUID().slice(0, 13)}`;
-    const tool =
-      provider === "cua" ? cuaTool(cli, session) : this.peekabooTool(cli);
+    const tool = cuaTool(cli, session, this.socketArgs());
     return [
       {
         ...tool,
-        execute: async (...args) => {
-          if (!this.enabled || this.provider !== provider || this.cli() !== cli)
-            throw new Error("Desktop control changed. Start a new run.");
-          if (this.reserved())
-            throw new Error(
-              "Finish human computer control or sign-in before using desktop tools.",
-            );
-          if (provider === "cua" && runId)
-            this.sessions.set(runId, { cli, session });
-          const call = tool.execute(...args);
-          this.pending.add(call);
-          try {
-            return await call;
-          } finally {
-            this.pending.delete(call);
-          }
-        },
+        execute: (...args) =>
+          this.dispatch(cli, revision, () => {
+            args[2]?.throwIfAborted();
+            if (runId) this.sessions.set(runId, { cli, session });
+            return tool.execute(...args);
+          }),
       },
     ];
   }
-  private peekabooTool(cli: string): ToolDefinition {
-    return {
-      name: "peekaboo",
-      label: "Mac",
-      description:
-        'Control this Mac with the Peekaboo CLI (full access). Pass the CLI arguments, e.g. ["see","--app","Notes","--json"], ["click","--on","B3"], ["type","hello"], ["press","cmd+s"], ["app","launch","Safari"]. Run ["learn"] for the full guide. Screenshots produced by the command are attached.',
-      parameters: Type.Object({
-        args: Type.Array(Type.String(), {
-          minItems: 1,
-          description: "Arguments passed to the peekaboo CLI.",
-        }),
-      }),
-      execute: async (_id, input: { args: string[] }, signal) => {
-        const result = await run(cli, input.args, 120_000, signal);
-        const text = [
-          result.stdout,
-          result.stderr && `stderr:\n${result.stderr}`,
-        ]
-          .filter(Boolean)
-          .join("\n")
-          .slice(0, MAX_OUTPUT);
-        const images = screenshots(result.stdout);
-        if (result.code !== 0 && !images.length)
-          throw new Error(text || `peekaboo exited with ${result.code}`);
-        return {
-          content: [
-            { type: "text" as const, text: text || "(no output)" },
-            ...images,
-          ],
-          details: {},
-        };
-      },
-    } as ToolDefinition;
-  }
-}
-
-function screenshots(stdout: string) {
-  let data: unknown;
-  try {
-    data = JSON.parse(stdout);
-  } catch {
-    return [];
-  }
-  const paths = new Set<string>();
-  const visit = (value: unknown, key = "") => {
-    if (typeof value === "string") {
-      if (
-        /^(screenshot_raw|screenshot_annotated|screenshotPath|path)$/.test(
-          key,
-        ) &&
-        /\.(png|jpe?g)$/i.test(value)
-      )
-        paths.add(value);
-    } else if (Array.isArray(value)) value.forEach((item) => visit(item, key));
-    else if (value && typeof value === "object")
-      for (const [k, v] of Object.entries(value)) visit(v, k);
-  };
-  visit(data);
-  const images = [];
-  for (const path of [...paths].slice(0, 2)) {
-    try {
-      const bytes = readFileSync(path);
-      const mimeType = rasterMime(bytes);
-      if (
-        (mimeType === "image/png" || mimeType === "image/jpeg") &&
-        bytes.length <= MAX_TOOL_IMAGE_BYTES
-      )
-        images.push({
-          type: "image" as const,
-          mimeType,
-          data: bytes.toString("base64"),
-        });
-    } catch {
-      /* Missing screenshot files are ignored. */
-    }
-  }
-  return images;
 }

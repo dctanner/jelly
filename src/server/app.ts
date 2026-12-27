@@ -372,7 +372,6 @@ export async function startApp(options: AppOptions) {
               const input = await body(req);
               if (operation === "settings") return json(await service.desktop.configure(input));
               if (operation === "test-cua") return json(await service.desktop.testCua());
-              if (operation === "permissions") return json(await service.desktop.requestPermissions());
               throw new HttpError(404, "Desktop control route not found.");
             }
             if (url.pathname === "/api/chrome" && req.method === "GET") {

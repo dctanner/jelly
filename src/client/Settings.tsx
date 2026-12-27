@@ -3,7 +3,6 @@ import { ChevronRight, Check } from "lucide-react";
 import { Modal } from "./Modal";
 import { Connections } from "./Connections";
 import { FirecrawlConnection } from "./FirecrawlConnection";
-import { ComputerControlPanel } from "./ComputerControlPanel";
 import { ChromeConnection } from "./ChromeConnection";
 import { DesktopConnection } from "./DesktopConnection";
 import { McpConnections } from "./McpConnections";
@@ -159,7 +158,6 @@ export function Settings({
       setBusy(false);
     }
   }
-  if (page === "Computer control") return <ComputerControlPanel onClose={() => setPage("Settings")} onChange={() => void refresh()} />;
   return (
     <Modal
       title={page}
@@ -191,7 +189,7 @@ export function Settings({
       }
     >
       {page === "Connected Chrome" && <ChromeConnection data={{ ...data, selectedAgentId: null }} refresh={refresh} />}
-      {page === "Agent desktop control" && <DesktopConnection />}
+      {page === "Computer control" && <DesktopConnection />}
       {page === "Browser notifications" && <BrowserNotifications instance={data.instance.id} />}
       {page === "Firecrawl" && <FirecrawlConnection onDirty={setDetailDirty} onBusy={setBusy} />}
       {page === "Settings" && (
@@ -200,7 +198,6 @@ export function Settings({
             <h3>Computer and browser</h3>
             <div className="settings-group">
               <SettingsRow label="Computer control" onClick={() => setPage("Computer control")} />
-              <SettingsRow label="Agent desktop control" onClick={() => setPage("Agent desktop control")} />
               <SettingsRow label="Connected Chrome" onClick={() => setPage("Connected Chrome")} />
             </div>
           </section>

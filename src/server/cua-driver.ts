@@ -58,7 +58,7 @@ async function screenshot(path: string) {
   return [{ type: "image" as const, mimeType, data: bytes.toString("base64") }];
 }
 
-export function cuaTool(cli: string, session: string): ToolDefinition {
+export function cuaTool(cli: string, session: string, socketArgs: string[]): ToolDefinition {
   const definition: ToolDefinition<typeof parameters> = {
     name: "cua_driver",
     label: "Cua Driver",
@@ -79,7 +79,7 @@ export function cuaTool(cli: string, session: string): ToolDefinition {
           ? await run(cli, ["describe", tool], 10_000, signal)
           : await run(
               cli,
-              ["call", tool, "--screenshot-out-file", path],
+              ["call", tool, "--screenshot-out-file", path, ...socketArgs],
               120_000,
               signal,
               JSON.stringify({ ...args, session }),

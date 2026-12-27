@@ -145,23 +145,16 @@ test("non-owner never obtains pixels, control or recovery actions", async () => 
     false,
   );
 });
-test("orphan cleanup uses an explicit cleanup-only action without requesting a viewer or resuming old tasks", async () => {
-  const calls = transport({ ...idle, status: "orphaned", generation: 7 });
+test("an interrupted viewer never asks the user to repair internal state", async () => {
+  const calls = transport({ ...idle, status: "orphaned", generation: 7, error: "Viewer cleanup needed" });
   render(
     <ComputerControlPanel agentId="agent" onClose={() => {}} onChange={() => {}} />,
   );
-  const action = await screen.findByRole("button", {
-    name: "Retry cleanup",
-  });
+  await screen.findByText(/Chrome viewer is offline/);
+  expect(screen.queryByText(/cleanup/i)).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(calls.some((c) => /\/ticket|\/take|\/release/.test(c.path))).toBe(
     false,
-  );
-  fireEvent.click(action);
-  await waitFor(() =>
-    expect(calls.find((c) => c.path.endsWith("/release"))?.body).toEqual({
-      generation: 7,
-      cleanupOnly: true,
-    }),
   );
   expect(calls.some((c) => /\/ticket|\/take|\/resume/.test(c.path))).toBe(
     false,
@@ -196,7 +189,7 @@ test("owned availability never silently changes an agent’s pinned computer", a
   expect(calls.some(c => c.path.endsWith("/take-owned"))).toBe(false);
 });
 
-test("closing an owned disconnected viewer sends Done, permits dismissal after cleanup failure and keeps retry available", async () => {
+test("closing an owned disconnected viewer sends Done and leaves retries to the server", async () => {
   const calls = transport({ ...idle, status: "disconnected", owned: true, generation: 6 });
   const base = globalThis.fetch;
   globalThis.fetch = (async (path, init) => {
@@ -212,7 +205,7 @@ test("closing an owned disconnected viewer sends Done, permits dismissal after c
   fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
   await waitFor(() => expect(closed).toBe(true));
   expect(calls.find(c => c.path.endsWith("/release"))?.body).toEqual({ generation: 6, cleanupOnly: false });
-  expect(screen.getByText(/Browser agents can continue/)).toBeTruthy();
+  expect(screen.queryByText(/cleanup/i)).toBeNull();
 });
 
 test("global and agent entry display the same active computer, never an alternative target", async () => {
