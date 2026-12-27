@@ -696,6 +696,50 @@ for (const field of ["inputCleanupRequired", "authUncertain"]) for (const value 
     }
   });
 
+test("only a proven stopped prior-boot owned orphan releases host desktop admission, never the viewer", async () => {
+  if (process.platform !== "linux") return;
+  const f = await fixture();
+  const share = f.share;
+  const latch = join(f.chrome.bridge.directory, "desktop-share.json");
+  const runtime = join(f.dir, "missing-runtime");
+  const binding = { socketCtime: "1000000000" };
+  try {
+    expect(share.blocksHostDesktop()).toBe(false);
+    Object.assign(share, { status: "orphaned", ownedGeneration: crypto.randomUUID(),
+      binding, runtime, inputCleanupRequired: true, authVerificationRequired: true });
+    (share as any).persist();
+    const original = readFileSync(latch, "utf8");
+    // Missing runtime or failed attestation alone never suffices.
+    expect(share.blocksHostDesktop()).toBe(true);
+    share.ownedDesktop.stoppedRecord = () => ({ fixture: "stopped" }) as any;
+    expect(share.blocksHostDesktop()).toBe(false);
+    expect(readFileSync(latch, "utf8")).toBe(original);
+    expect(share.state().status).toBe("orphaned");
+    expect(() => share.ticket("new", 0)).toThrow();
+    for (const status of ["pausing", "sharing", "disconnected", "stopping", "failed"]) {
+      Object.assign(share, { status });
+      expect(share.blocksHostDesktop()).toBe(true);
+    }
+    Object.assign(share, { status: "orphaned", authUncertain: true });
+    expect(share.blocksHostDesktop()).toBe(true);
+    Object.assign(share, { authUncertain: false });
+    writeFileSync(runtime, "");
+    expect(share.blocksHostDesktop()).toBe(true);
+    rmSync(runtime);
+    binding.socketCtime = String(BigInt(Date.now()) * 1_000_000n);
+    (share as any).persist();
+    expect(share.blocksHostDesktop()).toBe(true);
+    binding.socketCtime = "1000000000";
+    expect(share.blocksHostDesktop()).toBe(true); // durable binding changed
+    (share as any).persist();
+    share.ownedDesktop.stoppedRecord = () => { throw new Error("replacement socket"); };
+    expect(share.blocksHostDesktop()).toBe(true);
+  } finally {
+    Object.assign(share, { status: "idle", runtime: null, inputCleanupRequired: false });
+    await f.close();
+  }
+});
+
 test("clean owned record replacement during native cleanup cannot retire the latch", async () => {
   const f = await fixture();
   try {

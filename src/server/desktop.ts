@@ -165,6 +165,8 @@ export class Desktop {
     const cli = this.cli();
     if (!this.active || this.provider !== "cua" || !cli)
       throw new HttpError(409, "Enable Cua Driver first.");
+    if (this.reserved())
+      throw new HttpError(409, "Finish human computer control or sign-in before using desktop tools.");
     try {
       const result = await run(
         cli,

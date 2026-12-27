@@ -158,6 +158,7 @@ test("Cua is opt-in, exclusive and revocable, including across provider changes"
   ])
     await expect(call({ tool })).rejects.toThrow("supported Cua tool");
   reserved = true;
+  await expect(desktop.testCua()).rejects.toThrow("human computer control");
   await expect(call({ tool: "click" })).rejects.toThrow(
     "human computer control",
   );

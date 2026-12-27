@@ -111,7 +111,7 @@ export class JellyService {
     this.browsers = new BrowserSessions(this.chrome);
     this.desktop = new Desktop(harness.dataDir, options.desktopOptions,
       () => this.emit(null, null, "desktop_changed", {}),
-      () => this.chromeShare.state().status !== "idle" || this.chrome.pendingHandoffs().length > 0);
+      () => this.chrome.pendingHandoffs().length > 0 || this.chromeShare.blocksHostDesktop());
     this.interventions = new Interventions(
       store,
       (agentId, runId, type, data) => {

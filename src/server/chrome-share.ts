@@ -159,6 +159,32 @@ export class ChromeShare implements VncEndpoint {
       ownedDesktopAvailable: this.ownedDesktop.available(),
     };
   }
+  /** Viewer cleanup and access to the host desktop are distinct. A prior-boot
+   * owned X server can be provably gone even though its old authentication
+   * daemon cannot be re-attested. Never retire the latch or reopen the viewer
+   * on this evidence. Recheck the original binding on every native call. */
+  blocksHostDesktop(): boolean {
+    if (this.closing) return true;
+    if (this.status === "idle") return false;
+    if (this.status !== "orphaned" || this.owner || !this.ownedGeneration || !this.binding ||
+        this.authUncertain || this.authProcess || this.process || this.transition ||
+        this.captureCleanup || this.returning || this.connections.size) return true;
+    try {
+      const saved = privateJson<Record<string, unknown>>(this.latch);
+      if (saved.ownedGeneration !== this.ownedGeneration || saved.authUncertain !== false ||
+          saved.runtime !== this.runtime || JSON.stringify(saved.binding) !== JSON.stringify(this.binding)) return true;
+      if (this.runtime) {
+        try { lstatSync(this.runtime); return true; }
+        catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") return true; }
+      }
+      const boot = /^btime (\d+)$/m.exec(readFileSync("/proc/stat", "utf8"))?.[1];
+      if (!boot || BigInt(this.binding.socketCtime) >= BigInt(boot) * 1_000_000_000n) return true;
+      this.ownedDesktop.stoppedRecord(this.ownedGeneration, this.binding);
+      return false;
+    } catch {
+      return true;
+    }
+  }
   private persist() {
     writeFileSync(
       this.latch,

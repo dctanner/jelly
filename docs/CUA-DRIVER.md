@@ -24,8 +24,8 @@ remains the browser tool; **Computer control** is still the human viewer.
    the helper bundled with 0.86.0 warns of session crashes.
 4. In **Settings → Agent desktop control**, select **Cua Driver**, turn on
    **Let agents control this computer**, and choose **Test connection**.
-   This checks that the daemon answers `check_permissions`, not that every app
-   accepts input.
+   This checks the same viewer and sign-in restrictions as the agent tool, then
+   asks the daemon for `check_permissions`. It does not prove every app accepts input.
 
 ## Verify with an app
 
@@ -45,6 +45,13 @@ The switch affects **all agents**. Screenshots and visible text can enter
 model context and history. Native input can affect focus or other windows.
 Jelly pauses native tool admission during human viewer use and pending sign-ins,
 but this is not a security boundary for agents with shell access.
+
+An interrupted viewer normally blocks native control until cleanup finishes.
+On Linux, Jelly can still use the host desktop if it verifies an orphan belongs
+only to an owned virtual X11 display from a previous boot, the original
+processes and socket are gone, no viewer runtime remains, and there is no
+uncertain authentication outcome. This does not clear the viewer lock. Never
+delete the viewer’s cleanup records to restore access.
 
 Switching providers in Settings turns access off. Disabling access blocks new
 tool calls; it cannot undo dispatched actions or stop an independently running
